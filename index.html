@@ -184,6 +184,10 @@ section.block{margin-top:clamp(40px,7vw,72px)}
 .loadmore{display:flex;justify-content:center;padding:18px}
 .loadmore button{border:1px solid var(--line2);background:var(--paper);border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer}
 .none{padding:28px 20px;color:var(--muted);text-align:center}
+/* a pause in the log: just a green line */
+.log .gap{padding:18px 20px;border-top:1px solid var(--line)}
+.log .gap hr{margin:0;border:0;height:3px;border-radius:3px;background:#3f9e70}
+.log .gap+.mh{border-top:1px solid var(--line)}
 
 details.about{margin:18px 0 10px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 16px;max-width:760px}
 details.about summary{cursor:pointer;font:500 16px var(--sans);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -264,6 +268,10 @@ const DATA_URL='https://script.google.com/macros/s/AKfycbwFF4c2gPk65yuN4HMtmnq2y
 const CACHE_KEY='readinglog:v2';            // last good copy, so return visits draw instantly
 const PILE_NEW=250,PILE_MAX=400,PILE_FAV=4.5; // playground = newest 250 + older 4.5+ favourites, max 400
 const BATCH=50;                              // list rows added per batch
+
+// A pause in the log: a plain green line between the last article read before `resume`
+// and the first one read on or after it. Add more entries for future pauses.
+const PAUSES=[{resume:'2026-11-30'}];
 
 // Subjects: an article takes the first subject whose words match its themes or title.
 // One soft hue per subject; the rest of the page stays neutral so these read clearly.
@@ -401,10 +409,12 @@ function tops(){const T=A.filter(a=>a.score!=null).sort((x,y)=>(y.score-x.score)
 // ── The log: newest first, in batches that load as you scroll ────
 let shown=0,rows=[];
 function list(reset){const ol=$('log');
-  if(reset){ol.replaceChildren();A.forEach(a=>a.el=null);rows=A.filter(ok);shown=0;ol._last=''}
+  if(reset){ol.replaceChildren();A.forEach(a=>a.el=null);rows=A.filter(ok);shown=0;ol._last='';ol._gaps=new Set()}
   const next=rows.slice(shown,shown+BATCH);
   if(reset&&!rows.length)ol.append(el('li','none','Nothing matches that. Try a different word or clear the filters.'));
-  next.forEach(a=>{const mk=new Date(a.t).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  next.forEach(a=>{
+    for(const p of GAPS)if(!ol._gaps.has(p)&&a.t<p.t){ol._gaps.add(p);ol.append(gapRow(p));ol._last=''}
+    const mk=new Date(a.t).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
     if(mk!==ol._last){ol._last=mk;ol.append(el('li','mh',mk))}
     const li=el('li','it'+(reset?'':' new'));a.el=li;
     const d=el('span','dot');d.style.background=hsl(CATS[a.c]);
@@ -417,6 +427,9 @@ function list(reset){const ol=$('log');
   $('logcount').textContent=(filtering()?rows.length+' of '+A.length:A.length)+' articles';
   const lm=$('loadmore');lm.hidden=shown>=rows.length;$('morebtn').textContent='Show '+Math.min(BATCH,rows.length-shown)+' more · '+shown+' of '+rows.length}
 $('morebtn').onclick=()=>list(false);
+// pauses, newest first, each with the date of the last article read before it
+const GAPS=PAUSES.map(p=>({...p,t:Date.parse(p.resume)})).filter(p=>!isNaN(p.t)).sort((x,y)=>y.t-x.t);
+function gapRow(p){const li=el('li','gap');li.id='pause-'+p.resume;li.setAttribute('aria-hidden','true');li.append(el('hr'));return li}
 function reveal(a){if(!ok(a)){F={q:'',s:'',m:0,c:-1};$('q').value='';$('src').value='';$('min').value='0';apply()}
   while(!a.el&&shown<rows.length)list(false);
   if(a.el){a.el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});a.el.classList.add('flash');setTimeout(()=>a.el&&a.el.classList.remove('flash'),1600)}}
